@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "src/app/api/queues/scan/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "scan" }]
+    }
+  },
+  "crons": [{ "path": "/api/cron/maintenance", "schedule": "0 3 * * *" }]
+}

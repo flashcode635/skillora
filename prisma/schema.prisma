@@ -1,0 +1,215 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String       @id
+  name          String
+  email         String       @unique
+  emailVerified Boolean      @default(false)
+  githubLogin   String?
+  image         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  accounts      Account[]
+  sessions      Session[]
+  profile       UserProfile?
+  scans         Scan[]
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model UserProfile {
+  userId          String   @id
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  githubId        String   @unique
+  githubLogin     String
+  targetRole      String?
+  targetLocation  String?
+  experienceYears Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+enum ScanStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+model Scan {
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status     ScanStatus     @default(QUEUED)
+  repos      Json?
+  cursor     Int            @default(0)
+  totalRepos Int?
+  doneRepos  Int            @default(0)
+  errorCode  String?
+  attempts   Int            @default(0)
+  startedAt  DateTime?
+  finishedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+  skills     ScanSkill[]
+  evidence   RepoEvidence[]
+
+  githubNodeId    String?
+  githubCursor    String?
+  dispatchPending Boolean          @default(true)
+  nextAttemptAt   DateTime?
+  repositories    ScanRepository[]
+
+  @@index([userId, createdAt])
+}
+
+model ScanRepository {
+  scanId String
+  name   String
+  detail Json
+  scan   Scan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@id([scanId, name])
+}
+
+model ScanSkill {
+  scanId    String
+  skill     String
+  score     Float
+  topicOnly Boolean
+  bytes     BigInt
+  scan      Scan    @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@id([scanId, skill])
+}
+
+model RepoEvidence {
+  scanId   String
+  repoName String
+  skill    String
+  detail   Json?
+  scan     Scan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@id([scanId, repoName, skill])
+}
+
+model LegacyJob {
+  id          String   @id
+  source      String
+  title       String
+  company     String
+  url         String   @unique
+  location    String
+  tags        String[]
+  description String
+  postedAt    String
+  ingestedAt  String
+}
+
+model LegacyScanReceipt {
+  id              String @id
+  sessionHash     String
+  repositoryCount Int
+  skillCount      Int
+  createdAt       String
+
+  @@index([sessionHash, createdAt])
+}
+
+model Listing {
+  id            String          @id @default(cuid())
+  stableKey     String          @unique
+  providerJobId String?
+  title         String
+  company       String
+  location      String
+  description   String
+  applyUrl      String?
+  tags          String[]        @default([])
+  skills        String[]        @default([])
+  firstSeenAt   DateTime        @default(now())
+  lastSeenAt    DateTime        @default(now())
+  searches      SearchListing[]
+
+  @@index([lastSeenAt])
+}
+
+model Search {
+  id              String          @id @default(cuid())
+  key             String          @unique
+  role            String
+  location        String
+  lastRefreshedAt DateTime?
+  lastError       String?
+  retryAfter      DateTime?
+  refreshToken    String?
+  leaseExpiresAt  DateTime?
+  listings        SearchListing[]
+}
+
+model SearchListing {
+  searchId  String
+  listingId String
+  position  Int
+  search    Search  @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  listing   Listing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@id([searchId, listingId])
+  @@unique([searchId, position])
+  @@index([listingId])
+}
+
+model SerpApiUsage {
+  month String @id
+  count Int    @default(0)
+}

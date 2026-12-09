@@ -1,0 +1,246 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+
+@theme inline {
+  --text-supporting: clamp(0.875rem, 0.8125rem + 0.3125vw, 1rem);
+  --text-lead: clamp(1rem, 0.9rem + 0.5vw, 1.24rem);
+  --text-caption: clamp(0.8125rem, 0.78125rem + 0.15625vw, 0.875rem);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-border: var(--border);
+  --color-muted: var(--muted);
+  --color-quiet: var(--quiet);
+  --color-mint: var(--mint);
+  --color-green-ink: var(--green-ink);
+}
+
+:root {
+  --background: #fff;
+  --foreground: #202723;
+  --primary: #146b48;
+  --primary-hover: #105737;
+  --primary-foreground: #fff;
+  --border: #dfe8e2;
+  --muted: #f3f7f4;
+  --quiet: #53625a;
+  --mint: #e8f6ed;
+  --green-ink: #175c41;
+  --rail-width: 60px;
+}
+
+@media (forced-colors: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--primary) var(--background);
+  }
+
+  @supports not (scrollbar-width: thin) {
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--primary);
+      border-radius: 999px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: var(--background);
+    }
+  }
+}
+
+html {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+@media (max-width: 720px) {
+  :root {
+    --rail-width: 47px;
+  }
+
+  .landing-shell {
+    width: min(calc(100% - 28px), 520px);
+  }
+}
+
+@media (max-width: 480px) {
+  .workspace-page [data-slot="card-header"],
+  .workspace-page [data-slot="card-content"] {
+    padding-inline: 13px;
+  }
+}
+
+@layer components {
+  .landing-shell {
+    width: min(calc(100% - 64px), 1192px);
+    margin-inline: auto;
+  }
+
+  .preview-tag {
+    padding: 4px 8px;
+    border: 1px solid #dbe6df;
+    border-radius: 999px;
+    color: var(--quiet);
+    font-size: 0.65rem;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .match-score {
+    flex: none;
+    margin-left: auto;
+    color: var(--green-ink);
+    font-size: 1.24rem;
+    font-weight: 780;
+    line-height: 1;
+    text-align: right;
+    letter-spacing: -0.04em;
+  }
+
+  .match-score small {
+    display: block;
+    margin-top: 4px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    letter-spacing: normal;
+  }
+
+  .job-listing {
+    border-style: solid;
+  }
+
+  .job-listing a {
+    text-decoration: none;
+  }
+
+  .job-listing p {
+    color: var(--quiet);
+  }
+
+  .job-skill-group {
+    margin-bottom: 12px;
+  }
+
+  .job-skill-group h3 {
+    margin: 0 0 5px;
+    font-size: 0.85rem;
+  }
+
+  .workspace-page {
+    width: min(100%, 1040px);
+    margin: clamp(22px, 4vw, 55px) auto;
+    overflow-wrap: anywhere;
+  }
+
+  .workspace-page :where(h1, h2, p) {
+    margin: 0;
+  }
+
+  .workspace-page p {
+    @apply text-supporting;
+    line-height: 1.55;
+  }
+
+  .workspace-page [data-slot="button"] {
+    text-decoration: none;
+  }
+
+  .workspace-heading {
+    margin-bottom: 22px;
+  }
+
+  .workspace-heading h1 {
+    font-size: clamp(2rem, 5vw, 3.4rem);
+    line-height: 1.05;
+    letter-spacing: -0.063em;
+  }
+
+  .workspace-heading p {
+    margin-top: 8px;
+    color: var(--quiet);
+  }
+
+  .workspace-card {
+    border-style: solid;
+  }
+
+  .workspace-card h2 {
+    font-size: 1.13rem;
+    letter-spacing: -0.025em;
+  }
+
+  .workspace-card p {
+    color: var(--quiet);
+  }
+
+  .workspace-card [data-slot="card-content"] > p + [data-slot="button"],
+  .workspace-card .workspace-details + [data-slot="button"],
+  .workspace-card [data-slot="card-content"] > p + .workspace-actions {
+    margin-top: 14px;
+  }
+
+  .workspace-card-icon {
+    display: grid;
+    width: 37px;
+    height: 37px;
+    margin-bottom: 5px;
+    place-items: center;
+    border-radius: 11px;
+    background: var(--mint);
+    color: var(--green-ink);
+  }
+
+  .workspace-details {
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+
+  .workspace-details dt {
+    color: var(--quiet);
+    font-size: 0.79rem;
+  }
+
+  .workspace-details dd {
+    margin: 0;
+    font-weight: 650;
+  }
+
+  .workspace-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .workspace-prerequisite {
+    max-width: 710px;
+    margin-bottom: 13px;
+  }
+
+  .workspace-recovery {
+    display: grid;
+    justify-items: start;
+    gap: 10px;
+    padding-top: 19px;
+  }
+
+  .workspace-page :where(a, button, summary, input):focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+  }
+}

@@ -3,3 +3,7 @@ node_modules/
 data/
 .env*
 *.tsbuildinfo
+.*
+output
+scripts/
+/src/generated/prisma/

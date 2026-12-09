@@ -7,14 +7,23 @@ import { canonicalSkill } from './skills';
 // reaches Neo4j, so no personal data is persisted.
 
 let driver: Driver | undefined;
-export function graphConfigured() {
-  return Boolean(process.env.NEO4J_URI && process.env.NEO4J_USER && process.env.NEO4J_PASSWORD);
+function graphUsername() {
+  return process.env.NEO4J_USER?.trim() || process.env.NEO4J_USERNAME?.trim();
 }
-async function getDriver() {
+export function graphDatabase() {
+  return process.env.NEO4J_DATABASE?.trim() || 'neo4j';
+}
+export function graphConfigured() {
+  return Boolean(process.env.NEO4J_URI?.trim() && graphUsername() && process.env.NEO4J_PASSWORD?.trim());
+}
+export function getGraphDriver() {
   if (!graphConfigured()) throw new Error('graph_unconfigured');
   if (!driver) {
-    driver = neo4j.driver(process.env.NEO4J_URI!, neo4j.auth.basic(process.env.NEO4J_USER!, process.env.NEO4J_PASSWORD!));
-    await driver.verifyConnectivity();
+    driver = neo4j.driver(
+      process.env.NEO4J_URI!.trim(),
+      neo4j.auth.basic(graphUsername()!, process.env.NEO4J_PASSWORD!),
+      { connectionTimeout: 1000, connectionAcquisitionTimeout: 1400, maxTransactionRetryTime: 0 },
+    );
   }
   return driver;
 }
@@ -22,7 +31,7 @@ export async function closeGraph() {
   if (driver) { await driver.close(); driver = undefined; }
 }
 export async function initGraph() {
-  const session = (await getDriver()).session();
+  const session = getGraphDriver().session({ database: graphDatabase() });
   try {
     await session.run('CREATE CONSTRAINT repo_url IF NOT EXISTS FOR (r:Repo) REQUIRE r.url IS UNIQUE');
     await session.run('CREATE CONSTRAINT skill_name IF NOT EXISTS FOR (s:Skill) REQUIRE s.name IS UNIQUE');
@@ -30,7 +39,7 @@ export async function initGraph() {
   } finally { await session.close(); }
 }
 export async function ingestProfile(profile: Profile) {
-  const session = (await getDriver()).session();
+  const session = getGraphDriver().session({ database: graphDatabase() });
   try {
     for (const repo of profile.repos) {
       await session.executeWrite(async tx => {
@@ -59,7 +68,7 @@ export async function ingestProfile(profile: Profile) {
 // Job requirement edges: titleMatch marks skills found in the job title
 // (weight 1.0 in the documented ranking) vs description-only (0.6).
 export async function ingestJob(job: { url: string; title: string; company: string; location: string; postedAt: string; skills: string[]; titleSkills: Set<string> }) {
-  const session = (await getDriver()).session();
+  const session = getGraphDriver().session({ database: graphDatabase() });
   try {
     await session.executeWrite(async tx => {
       await tx.run('MERGE (j:Job {url: $url}) SET j.title = $title, j.company = $company, j.location = $location, j.posted_at = $posted_at', {
@@ -76,7 +85,7 @@ export async function ingestJob(job: { url: string; title: string; company: stri
 }
 
 export async function jobSkillDemand(limit = 25) {
-  const session = (await getDriver()).session();
+  const session = getGraphDriver().session({ database: graphDatabase() });
   try {
     const result = await session.run(
       'MATCH (:Job)-[e:REQUIRES]->(s:Skill) RETURN s.name AS skill, count(e) AS jobs, sum(toInteger(e.title_match)) AS titleMentions ORDER BY jobs DESC, skill LIMIT $limit',
@@ -91,7 +100,7 @@ export async function jobSkillDemand(limit = 25) {
 }
 
 export async function skillEvidence(skillName: string) {
-  const session = (await getDriver()).session();
+  const session = getGraphDriver().session({ database: graphDatabase() });
   try {
     const result = await session.run(
       'MATCH (r:Repo)-[e:EVIDENCES]->(s:Skill {name: $skill}) RETURN r.name AS repo, r.url AS url, e.source AS source, e.bytes AS bytes ORDER BY e.bytes DESC LIMIT 50',
