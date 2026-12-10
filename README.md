@@ -1,25 +1,30 @@
 # Skillora
 
-Skillora helps developers answer two questions when reading a job listing: **Which requirements can I demonstrate with my public GitHub projects? Which ones still need evidence?** Sign in with GitHub, scan your repositories, and choose a role and city. Skillora ranks eligible jobs and shows the repositories behind each skill match.
+Skillora matches job listings to skills you can demonstrate in your public GitHub repositories. Sign in with GitHub, scan your projects, and choose a role, location, and experience level. Each job card shows the skills you matched, the repositories behind those matches, and the skills you could build next.
 
-## Using Skillora
+## Using the workspace
 
-1. **Scan your projects.** From the dashboard, open **GitHub scan** and start a scan. Skillora reads languages, topics, and metadata from public repositories you own. It skips forks and archived repositories.
-2. **Inspect your skill profile.** Expand a skill to see the repositories that contributed it. Each entry distinguishes language evidence from a skill identified only through repository topics. A repository can support several skills.
-3. **Choose the work you want.** Once the scan finds a recognized skill, set your target role, city, and years of relevant experience. Enter `0` if you are looking for your first role.
-4. **Review job matches.** Skillora searches Google Jobs through SerpAPI. It filters out listings whose stated minimum experience exceeds yours, then ranks the remaining listings by skill match. You can narrow results by location, minimum match, and fresher-friendly roles, or follow a listing’s application link.
+| Screen | What you can do |
+| --- | --- |
+| Dashboard · `/dashboard` | Check scan progress, preview your top skills, and revisit your job preferences. |
+| GitHub scan · `/scan` | Start a scan of public repositories you own. Skillora skips forks and archived repositories and saves its progress between batches. |
+| Skill profile · `/dashboard/skills` | Expand a skill to see the repositories that support it, their languages and topics, and links to the projects on GitHub. |
+| Preferences · `/onboarding` | After a scan finds at least one recognized skill, choose your target role, location, and years of experience. Enter `0` for your first role. |
+| Jobs · `/jobs` | Review ranked listings, filter by location, minimum match, or fresher-friendly roles, and open an employer’s listing when an application link is available. |
 
-### Reading a match score
+## How a repository becomes a job match
 
-Suppose your repository uses **TypeScript**, has a **React** topic, and has no evidence of **Rust**. A listing titled *Developer* that asks for “TypeScript, React and Rust” receives a **58% skill match**. The matcher gives TypeScript one point for language evidence, React 0.75 for topic evidence, and Rust zero. That covers 1.75 of the three requirements.
+**Collect evidence.** The scan worker requests ten repositories at a time through GitHub’s GraphQL API. It reads repository metadata, topics, and language byte counts. A language contributes evidence when it accounts for more than 5% of the repository’s reported language bytes. Recognized topic aliases count too, so a project tagged `reactjs` can support React even when GitHub lists TypeScript as its language. The count beside a skill is the number of distinct repositories supporting it. [GitHub collector](src/lib/github.ts) · [Skill dictionary](src/lib/skills.ts) · [Scan worker](src/lib/scans/worker.ts)
 
-The profile recognizes known skill names and aliases, including `reactjs` for React. A language counts when it represents more than 5% of a repository’s reported language bytes. Related technologies can earn partial credit, and a direct match on a skill in the job title can increase the score. If a listing contains no recognized requirements, the app displays **Match unavailable**. [Skill dictionary](src/lib/skills.ts) · [Matching rules](src/lib/job-search/matcher.ts)
+**Find eligible listings.** Skillora searches Google Jobs through SerpAPI for the saved role and location. People searching for the same normalized role and location can reuse the same listings for six hours. Each user’s experience and skill evidence are applied separately. For example, with two years of experience you can see a role asking for “2–4 years,” while one explicitly requiring three years is filtered out. A listing with an unspecified minimum remains eligible. [Search pool](src/lib/job-search/pool.ts) · [Experience rules](src/lib/job-search/experience.ts)
 
-## Local development
+**Explain the score.** The matcher extracts requirements from the job title, tags, and description. Language evidence earns full credit, topic-only evidence earns 0.75, and related technologies can earn partial credit. A direct match on a title requirement can add a bonus. Listings with no recognized requirements display **Match unavailable**. The job card separates direct matches, inferred skills, and gaps. [Matcher](src/lib/job-search/matcher.ts) · [Ranking and filters](src/lib/job-search/rank.ts)
 
-Use **Node.js 24**, npm, a Neon PostgreSQL development database, and a GitHub OAuth client. For the complete scan-to-jobs workflow, you also need a server-side GitHub token for public repository reads and a SerpAPI key for Google Jobs.
+For example, take a listing titled *Developer* whose description asks for **TypeScript, React and Rust**. A profile with TypeScript language evidence, a React topic, and no Rust evidence earns **58%**, calculated as `(1 + 0.75 + 0) / 3`, rounded to a percentage. The React and TypeScript matches each point back to a repository. Rust appears under **Skills to build**.
 
-### 1. Install dependencies
+## Run locally
+
+Use **Node.js 24**, npm, a Neon PostgreSQL development database, and a GitHub OAuth client. The scan worker also needs a server-side GitHub token. Fetching fresh job listings requires a SerpAPI key.
 
 ```bash
 git clone https://github.com/flashcode635/skillora.git
@@ -27,27 +32,22 @@ cd skillora
 npm ci
 ```
 
-### 2. Configure the development environment
-
-Create a `.env` file in the project root using the template below. Replace the angle-bracketed values. For GitHub sign-in, register `http://localhost:3000/api/auth/callback/github` as the callback URL. You can generate the Better Auth secret with `openssl rand -base64 32`.
+Create a `.env` file in the project root. Use the pooled and direct connection strings for the **same** development database. In your GitHub OAuth settings, register `http://localhost:3000/api/auth/callback/github` as the callback URL. Generate the Better Auth secret with `openssl rand -base64 32`.
 
 ```dotenv
-# Pooled and direct connections to the same development database
 DATABASE_URL="<pooled Neon connection string>"
 DATABASE_URL_UNPOOLED="<direct Neon connection string>"
 
-# GitHub sign-in
 BETTER_AUTH_URL="http://localhost:3000"
-BETTER_AUTH_SECRET="<random secret>"
-GITHUB_CLIENT_ID="<OAuth client ID>"
-GITHUB_CLIENT_SECRET="<OAuth client secret>"
+BETTER_AUTH_SECRET="<generated secret>"
+GITHUB_CLIENT_ID="<GitHub OAuth client ID>"
+GITHUB_CLIENT_SECRET="<GitHub OAuth client secret>"
 
-# Scan worker and job provider
-GITHUB_TOKEN="<token for public GitHub API reads>"
-SERPAPI_KEY="<SerpAPI key>"
+GITHUB_TOKEN="<server token for public GitHub API reads>"
+SERPAPI_KEY="<SerpAPI key for Google Jobs>"
 ```
 
-### 3. Initialize the database and start the app
+Generate the Prisma client, apply the migrations, and start the development server.
 
 ```bash
 npm run db:generate -- --config prisma7.config.ts
@@ -55,45 +55,29 @@ npm run db:deploy -- --config prisma7.config.ts
 npm run dev
 ```
 
-Open [Skillora locally](http://localhost:3000), sign in, and start a scan. In local development the scan page advances the worker in batches. If you close the tab, reopen the scan page to continue. A successful scan starts a one-hour cooldown before the next scan.
+Open [Skillora on localhost](http://localhost:3000). During local development the scan page advances the worker, so keep it open or return to it to resume. After a completed scan, wait one hour before starting another. While a new scan runs, the workspace continues to use the last completed scan that found skills.
 
-### 4. Run the checks
+## Development and deployment
 
-```bash
-npm run typecheck
-npm run test:jobs
-```
+The UI uses Next.js App Router, React, and Tailwind CSS. Better Auth handles GitHub sign-in and encrypts stored OAuth tokens. Prisma and PostgreSQL store account and session records, preferences, scan progress, repository evidence, and job listings. [App routes](src/app) · [Authentication](src/lib/auth.ts) · [Database schema](prisma/schema.prisma)
 
-The tests exercise experience requirements, ranking and pagination, and the search cache. They use local fixtures and do not consume SerpAPI requests.
-
-## How the app fits together
-
-| Component | Responsibility |
+| Command | Purpose |
 | --- | --- |
-| [Next.js App Router](src/app) | Serves the dashboard, scan progress, skill profiles, preferences, and job results. Better Auth handles GitHub sign-in. |
-| [Scan worker](src/lib/scans/worker.ts) | Pages through the GitHub API, saves progress, and records which repositories support each skill. |
-| [PostgreSQL and Prisma](prisma/schema.prisma) | Store accounts, sessions, job preferences, scan results, repository evidence, and job listings. Better Auth encrypts stored OAuth tokens. |
-| [Job search](src/lib/job-search) | Fetches listings for a role and location, reuses recent results, and ranks them against the user’s latest successful scan with recognized skills. |
+| `npm run test:jobs` | Run fixture-based tests for experience parsing, ranking, filters, pagination, and cache behavior. |
+| `npm run typecheck` | Check TypeScript after generating the Prisma client. |
+| `npm run build` | Generate the Prisma client and build the production app. |
+| `npm start` | Serve the production build on port 3000. |
 
-### Optional services and provider limits
+For a Vercel deployment, configure the production origin in `BETTER_AUTH_URL` and register its GitHub callback. Apply the migrations to the deployment database. Production scans use the Vercel `scan` queue. Set `CRON_SECRET` for the daily maintenance route, which retries pending scan deliveries and removes listings last seen more than 30 days ago. [Queue and cron configuration](vercel.json)
 
-| Setting | Effect |
+| Optional setting | What it enables |
 | --- | --- |
-| `REDIS_URL` | Adds a cache for job-search results. PostgreSQL holds the saved listings. |
-| `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | Enable graph-based hints connecting a missing job skill to a skill the user already has. Set `NEO4J_DATABASE` to select a database. |
-| `SERPAPI_MONTHLY_CAP` | Limits provider pages fetched per month. The default is 200 pages across the app. A single search refresh can fetch up to three pages. |
-
-## Deployment
-
-Set the environment variables for the target deployment, change `BETTER_AUTH_URL` to its public URL, and register the corresponding `/api/auth/callback/github` callback on GitHub. Apply the checked-in migrations to the target database with `npm run db:deploy -- --config prisma7.config.ts`. The production build command is `npm run build`.
-
-On Vercel, the `scan` queue delivers scan batches in the background. Set `CRON_SECRET` for the daily maintenance endpoint, which retries pending deliveries and prunes listings last seen more than 30 days ago. [Queue and cron configuration](vercel.json)
+| `SERPAPI_MONTHLY_CAP` | An app-wide limit on provider pages. The default is 200 pages per month. One search refresh can request up to three pages. |
+| `REDIS_URL` | A faster lookup of cached listing IDs. The listings themselves live in PostgreSQL. |
+| `NEO4J_URI`, `NEO4J_USER`, `NEO4J_PASSWORD` | Job cards can show when a missing skill often appears in listings alongside one of your skills. Use `NEO4J_DATABASE` to choose a database. |
 
 ## Troubleshooting
 
-| Symptom | What to check |
-| --- | --- |
-| GitHub sign-in returns to the wrong host | Match `BETTER_AUTH_URL` to the app’s origin and check the callback registered on GitHub. |
-| Sign-in works but a local scan stalls | Reopen the scan page. Verify that the separate `GITHUB_TOKEN` can read public repositories through GitHub’s GraphQL API. |
-| Job preferences are locked | Open the skill profile and check whether a completed scan found a recognized language or topic. |
-| Jobs shows saved results | Check the displayed refresh time. Skillora can reuse a previous search when a refresh fails. Check the SerpAPI key and monthly cap if fresh results stay unavailable. |
+- **Sign-in works but scans fail.** Check the server’s `GITHUB_TOKEN`. Sign-in uses the OAuth client credentials, while the scan worker uses this separate token to query GitHub.
+- **Preferences or jobs are locked.** Open the skill profile. Saving preferences requires a completed scan with recognized skills. Job search also requires saved preferences.
+- **Results show an older refresh time.** Skillora can serve saved listings when a provider refresh fails or the monthly budget is exhausted. The jobs page shows when those listings were last refreshed.
